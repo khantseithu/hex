@@ -346,6 +346,12 @@ pub fn hold_through_keys() -> bool {
     feature_on(Feature::HoldThroughKeys)
 }
 
+/// Nara SAR joins the catalog (macOS; read wherever a model is listed,
+/// chosen, or run).
+pub fn nara_sar() -> bool {
+    feature_on(Feature::NaraSar)
+}
+
 /// Parakeet Ultra joins the catalog (read wherever a model is listed,
 /// chosen, or run).
 pub fn parakeet_ultra() -> bool {

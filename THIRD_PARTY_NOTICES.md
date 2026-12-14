@@ -319,6 +319,41 @@ and does not ship the weights.
 
 License: https://www.apache.org/licenses/LICENSE-2.0
 
+## Nara SAR
+
+Nara SAR by Nara contributors (https://naraaudio.app), Nara's Burmese and
+English fine-tune of Meta's omniASR-CTC-300M. Apache License 2.0. Powered by
+Nara SAR. On macOS, Hex downloads `onnx/acoustic.onnx`, `language.lm`, and
+`sar.json` from
+https://huggingface.co/YeeNyunn/nara-sar/tree/d3c838894d9be4f4e8195a7abccaf00ebeb407ef
+only while Labs › Nara SAR is on; it does not ship the weights. Hex's
+`src/transcription/nara` ports the release's final decoder and Burmese
+syllable rules (`sar_decoder.py`, `sar_syllables.py`) and its chunking
+(`transcribe.py`) to Rust.
+
+License: https://www.apache.org/licenses/LICENSE-2.0
+
+Notice supplied with the files:
+
+> Nara SAR
+> Copyright 2026 Nara contributors
+> https://naraaudio.app
+>
+> Nara SAR is Nara's Burmese/English fine-tune of Meta omniASR-CTC-300M.
+> Upstream model: https://huggingface.co/facebook/omniASR-CTC-300M
+> Copyright 2025 Meta Platforms, Inc. and affiliates.
+> The model is distributed under the Apache License, Version 2.0.
+>
+> This release includes Nara's fine-tuned acoustic weights, matching tokenizer,
+> bilingual character language model, final CTC beam decoder and Burmese structural
+> syllable rules. Original checkpoint tensors were repackaged losslessly into
+> SafeTensors. The ONNX exports adapt the inference graph; the INT8 variant
+> quantizes constant matrix multiplications and retains FP32 convolutions.
+>
+> The portable Torch architecture follows fairseq2's wav2vec2 implementation.
+> Copyright (c) Meta Platforms, Inc. and affiliates.
+> fairseq2 is MIT-licensed.
+
 ## Silero VAD v6.2
 
 Silero VAD v6.2 by Silero (`snakers4/silero-vad`), converted to GGUF by
@@ -401,6 +436,9 @@ License: https://www.mozilla.org/en-US/MPL/2.0/
   Silero VAD runtime code (MIT), and miniz (MIT); its `THIRD-PARTY-LICENSES.md`
   is the authority for those terms. The Silero VAD weights Hex downloads are a
   separate GGUF, covered above.
+- ONNX Runtime 1.24.2 (MIT, Microsoft), statically linked on macOS through
+  the `ort` and `ort-sys` 2.0.0-rc.12 crates (MIT OR Apache-2.0) to run Nara
+  SAR's acoustic model. Upstream: https://github.com/microsoft/onnxruntime
 - `libwebp` 1.3.1 (BSD-3-Clause), statically linked through `libwebp-sys` 0.9.6
   and the `webp` crate for WebP screenshots:
 

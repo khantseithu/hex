@@ -392,6 +392,7 @@ mod tests {
         let mut checked = 0;
         for model in MODELS {
             if !model.runtime.is_gguf()
+                || model.architecture() == Some("nara_sar")
                 || !model.supports_language_detection
                 || !crate::transcription::models::is_installed(model, AUTO_LANGUAGE)
             {

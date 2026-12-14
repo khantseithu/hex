@@ -521,6 +521,8 @@ fn fallback_reason_where(
         TranscriptionModelId::ParakeetUltra => {
             (!crate::labs::parakeet_ultra()).then_some(FallbackReason::LabsOff)
         }
+        TranscriptionModelId::NaraSar => (!cfg!(target_os = "macos") || !crate::labs::nara_sar())
+            .then_some(FallbackReason::LabsOff),
         _ => None,
     }
 }
@@ -1666,7 +1668,10 @@ mod tests {
         // Someone whose in-app download fails can add the catalog's own file
         // instead (#3859), so no catalog family is refused as foreign.
         for model in super::super::models::MODELS {
-            if let ModelRuntime::Gguf(artifact) = &model.runtime {
+            // Nara SAR is an ONNX model with its own files, not a GGUF.
+            if let ModelRuntime::Gguf(artifact) = &model.runtime
+                && artifact.architecture != "nara_sar"
+            {
                 let known = ARCHITECTURES
                     .iter()
                     .any(|(name, _)| *name == artifact.architecture);

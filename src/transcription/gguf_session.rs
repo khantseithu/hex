@@ -202,7 +202,10 @@ fn corrects_sounds_like(vocabulary: VocabularySlot, kind: RunKind, spellings_onl
 const RECENT_RUN: Duration = Duration::from_secs(60);
 
 pub(crate) struct OfflineGgufSession {
-    model: transcribe_cpp::Model,
+    /// `None` for Nara SAR, which runs through ONNX Runtime instead.
+    model: Option<transcribe_cpp::Model>,
+    #[cfg(target_os = "macos")]
+    nara: Option<Box<super::nara::NaraSar>>,
     session: Option<transcribe_cpp::Session>,
     options: transcribe_cpp::SessionOptions,
     /// When the last run or live stream completed; `None` until the first.
@@ -236,7 +239,7 @@ impl OfflineGgufSession {
     pub(crate) fn set_threads_for_test(&mut self, n_threads: i32) -> transcribe_cpp::Result<()> {
         self.options.n_threads = n_threads;
         self.session = None;
-        self.session = Some(self.model.session_with(&self.options)?);
+        self.session = Some(self.model()?.session_with(&self.options)?);
         Ok(())
     }
 
@@ -249,7 +252,9 @@ impl OfflineGgufSession {
             .capabilities()
             .is_ok_and(|capabilities| capabilities.supports_streaming);
         Ok(Self {
-            model,
+            model: Some(model),
+            #[cfg(target_os = "macos")]
+            nara: None,
             session: Some(session),
             options,
             last_run: None,
@@ -264,13 +269,74 @@ impl OfflineGgufSession {
         })
     }
 
+    /// A session over Nara SAR: whole clips only, never streamed.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn nara(model: super::nara::NaraSar) -> Self {
+        Self {
+            model: None,
+            nara: Some(Box::new(model)),
+            session: None,
+            options: session_options(transcribe_cpp::DeviceType::Cpu),
+            last_run: None,
+            vocabulary: VocabularySlot::None,
+            architecture: super::nara::ARCHITECTURE.to_owned(),
+            streaming: StreamCache::default(),
+            stream_menus: None,
+            stream_menus_read: false,
+            stream_path: None,
+            supports_streaming: false,
+            languages: None,
+        }
+    }
+
+    fn model(&self) -> transcribe_cpp::Result<&transcribe_cpp::Model> {
+        self.model.as_ref().ok_or_else(|| {
+            transcribe_cpp::Error::NotImplemented("Nara SAR runs whole clips only".to_owned())
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    fn run_nara(
+        &mut self,
+        samples: &[f32],
+    ) -> Option<transcribe_cpp::Result<transcribe_cpp::Transcript>> {
+        let nara = self.nara.as_mut()?;
+        let cancel = job_cancel();
+        let cancelled = || cancel.as_ref().is_some_and(|cancel| cancel.is_cancelled());
+        let result = nara
+            .transcribe(samples, &cancelled)
+            .map(|text| {
+                let segments = (!text.is_empty())
+                    .then(|| transcribe_cpp::Segment {
+                        t1_ms: (samples.len() / 16) as i64,
+                        text: text.clone(),
+                        ..Default::default()
+                    })
+                    .into_iter()
+                    .collect();
+                let mut transcript = transcribe_cpp::Transcript {
+                    raw_text: text.clone(),
+                    text,
+                    segments,
+                    ..Default::default()
+                };
+                crate::dictation::vocabulary::correct_sound_alikes(&mut transcript, "my");
+                transcript
+            })
+            .map_err(|error| transcribe_cpp::Error::Backend(format!("{error:#}")));
+        if result.is_ok() {
+            self.last_run = Some(Instant::now());
+        }
+        Some(result)
+    }
+
     /// Lets a dictation's whole-clip runs on Auto be limited to the chosen
     /// languages `definition` knows (Labs › Only my languages).
     pub(crate) fn limit_auto_languages(&mut self, definition: &ModelDefinition, language: &str) {
         let engine = self
             .model
-            .capabilities()
-            .ok()
+            .as_ref()
+            .and_then(|model| model.capabilities().ok())
             .map(|capabilities| capabilities.allowed_languages.into());
         self.languages = crate::transcription::auto_languages::ModelLanguages::for_selection(
             definition, language, engine,
@@ -386,7 +452,12 @@ impl OfflineGgufSession {
         if !self.supports_streaming {
             return;
         }
-        let Some(device_type) = self.model.device().ok().map(|device| device.device_type) else {
+        let Some(device_type) = self
+            .model
+            .as_ref()
+            .and_then(|model| model.device().ok())
+            .map(|device| device.device_type)
+        else {
             return;
         };
         if !forced && !matches!(device_type, DeviceType::Gpu | DeviceType::Igpu) {
@@ -537,7 +608,7 @@ impl OfflineGgufSession {
     ) -> transcribe_cpp::Result<R> {
         let mut session = match self.session.take() {
             Some(session) => session,
-            None => self.model.session_with(&self.options)?,
+            None => self.model()?.session_with(&self.options)?,
         };
         session.set_cancel_token(cancel);
         // A live dictation on a Parakeet-decoded head blocks the scripts the
@@ -556,7 +627,10 @@ impl OfflineGgufSession {
         if result.is_ok() {
             self.last_run = Some(Instant::now());
         }
-        self.session = self.model.session_with(&self.options).ok();
+        self.session = self
+            .model
+            .as_ref()
+            .and_then(|model| model.session_with(&self.options).ok());
         result
     }
 
@@ -588,6 +662,10 @@ impl OfflineGgufSession {
         options: &transcribe_cpp::RunOptions,
         kind: RunKind,
     ) -> transcribe_cpp::Result<transcribe_cpp::Transcript> {
+        #[cfg(target_os = "macos")]
+        if let Some(result) = self.run_nara(samples) {
+            return result;
+        }
         if skips_speechless_terms_run(self.vocabulary, kind, samples) {
             // Dictation pre-gates its audio, but files, meetings, and the local
             // API reach the model directly. A term-list model reads its prompt
@@ -606,7 +684,7 @@ impl OfflineGgufSession {
         // overlap two sessions' persistent decoder state.
         let mut session = match self.session.take() {
             Some(session) => session,
-            None => self.model.session_with(&self.options)?,
+            None => self.model()?.session_with(&self.options)?,
         };
         if let Some(cancel) = job_cancel() {
             session.set_cancel_token(&cancel);
@@ -672,7 +750,7 @@ impl OfflineGgufSession {
         {
             self.last_run = Some(Instant::now());
         }
-        match self.model.session_with(&self.options) {
+        match self.model()?.session_with(&self.options) {
             Ok(session) => {
                 self.session = Some(session);
                 result

@@ -337,3 +337,42 @@ pub(super) const NEMOTRON_3_5_LANGUAGES: &[&str] = &[
     "en", "es", "fr", "de", "it", "pt", "nl", "tr", "ru", "uk", "pl", "cs", "sk", "bg", "hr", "ro",
     "hu", "sv", "da", "fi", "et", "ar", "hi", "ja", "ko", "zh", "vi",
 ];
+
+// Nara SAR (Apache-2.0, Nara contributors; fine-tuned from Meta's
+// omniASR-CTC-300M): its int8 ONNX acoustic model, plus the character LM and
+// decoder config its final decoder reads. Runs through ONNX Runtime on macOS
+// (`transcription::nara`), never transcribe.cpp. Powered by Nara SAR.
+const NARA_SAR_REVISION: &str = "d3c838894d9be4f4e8195a7abccaf00ebeb407ef";
+const NARA_SAR_REPOSITORY: &str = "YeeNyunn/nara-sar";
+pub(super) const NARA_SAR_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("onnx/acoustic.onnx"),
+    stored_as: Some("nara-sar-acoustic.onnx"),
+    revision: NARA_SAR_REVISION,
+    repository: NARA_SAR_REPOSITORY,
+    bytes: 365_906_429,
+    sha256: Cow::Borrowed("f16c6e4bc3274699004bef99af18bb4be08add6ec7d8b0a036fa48210cdab058"),
+    architecture: "nara_sar",
+    variant: Cow::Borrowed("int8-matmul-reduced-range-v1"),
+};
+pub(crate) const NARA_SAR_COMPANIONS: &[GgufArtifact] = &[
+    GgufArtifact {
+        filename: Cow::Borrowed("language.lm"),
+        stored_as: Some("nara-sar-language.lm"),
+        revision: NARA_SAR_REVISION,
+        repository: NARA_SAR_REPOSITORY,
+        bytes: 83_704_940,
+        sha256: Cow::Borrowed("a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558"),
+        architecture: "nara_sar",
+        variant: Cow::Borrowed("bilingual-char-6gram"),
+    },
+    GgufArtifact {
+        filename: Cow::Borrowed("sar.json"),
+        stored_as: Some("nara-sar.json"),
+        revision: NARA_SAR_REVISION,
+        repository: NARA_SAR_REPOSITORY,
+        bytes: 185_781,
+        sha256: Cow::Borrowed("2ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571"),
+        architecture: "nara_sar",
+        variant: Cow::Borrowed("run3-step_6000"),
+    },
+];

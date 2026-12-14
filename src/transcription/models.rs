@@ -51,6 +51,7 @@ pub enum TranscriptionModelId {
     NbWhisperMedium,
     KbWhisperMedium,
     GraniteSpeech5,
+    NaraSar,
     AppleSpeech,
     Custom(CustomModelId),
 }
@@ -92,6 +93,7 @@ impl TranscriptionModelId {
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
+            Self::NaraSar => "nara_sar",
             Self::AppleSpeech => "apple_speech",
             Self::Custom(id) => id.as_str(),
         }
@@ -105,7 +107,7 @@ impl TranscriptionModelId {
     /// saved choice of one stays saved while it can't run, and the listener
     /// runs a fallback (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
-        matches!(self, Self::Custom(_) | Self::ParakeetUltra)
+        matches!(self, Self::Custom(_) | Self::ParakeetUltra | Self::NaraSar)
     }
 }
 
@@ -135,6 +137,7 @@ impl FromStr for TranscriptionModelId {
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
+            "nara_sar" => Ok(Self::NaraSar),
             "apple_speech" => Ok(Self::AppleSpeech),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
@@ -501,9 +504,12 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
     #[cfg(not(target_os = "macos"))]
     let _ = language;
     match &model.runtime {
-        ModelRuntime::Gguf(artifact) => model_path(model)
-            .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
-            .unwrap_or(false),
+        ModelRuntime::Gguf(artifact) => {
+            model_path(model)
+                .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
+                .unwrap_or(false)
+                && companions_installed(model)
+        }
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -521,7 +527,65 @@ pub fn is_verified(model: &ModelDefinition) -> bool {
     if in_place(&path) {
         return super::found_models::catalog_verified(model);
     }
-    verification_receipt_matches(&path, model)
+    verification_receipt_matches(&path, model) && companions_verified(model)
+}
+
+fn companions(model: &ModelDefinition) -> &'static [GgufArtifact] {
+    model.companions()
+}
+
+/// Runs `work` with its own byte counter, reporting `offset` plus that count
+/// in `total`, so a model's files add up to one download's progress.
+fn with_offset<T>(total: &AtomicU64, offset: u64, work: impl FnOnce(&AtomicU64) -> T) -> T {
+    let own = AtomicU64::new(0);
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                total.store(offset + own.load(Ordering::Relaxed), Ordering::Relaxed);
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let result = work(&own);
+        done.store(true, Ordering::Relaxed);
+        total.store(offset + own.load(Ordering::Relaxed), Ordering::Relaxed);
+        result
+    })
+}
+
+fn companions_installed(model: &ModelDefinition) -> bool {
+    companions(model).iter().all(|artifact| {
+        models_dir().is_ok_and(|directory| {
+            fs::metadata(directory.join(artifact.local_name()))
+                .is_ok_and(|metadata| metadata.len() == artifact.bytes)
+        })
+    })
+}
+
+fn companions_verified(model: &ModelDefinition) -> bool {
+    companions(model).iter().all(|artifact| {
+        models_dir().is_ok_and(|directory| {
+            artifact_receipt_matches(&directory.join(artifact.local_name()), artifact)
+        })
+    })
+}
+
+fn verify_companions(model: &ModelDefinition, canceled: &AtomicBool) -> Result<()> {
+    for artifact in companions(model) {
+        let path = models_dir()?.join(artifact.local_name());
+        if artifact_receipt_matches(&path, artifact) {
+            continue;
+        }
+        if !path.is_file() {
+            bail!(
+                "{} is no longer installed. Open Settings to download it.",
+                model.name
+            );
+        }
+        verify_artifact(&path, artifact, &model.name, canceled)?;
+        write_artifact_receipt(&path, artifact)?;
+    }
+    Ok(())
 }
 
 pub use super::readiness::{is_ready, needs_check};
@@ -537,6 +601,7 @@ pub fn verify_installed(model: &ModelDefinition, canceled: &AtomicBool) -> Resul
         return super::found_models::adopt_catalog(model, &path, canceled);
     }
     verify_installed_at(&path, model, canceled)?;
+    verify_companions(model, canceled)?;
     Ok(path)
 }
 
@@ -573,7 +638,11 @@ pub fn remove_installed(model: &ModelDefinition) -> Result<()> {
     if in_place(&path) {
         return super::found_models::forget_catalog(model);
     }
-    remove_installed_at(&path)
+    remove_installed_at(&path)?;
+    for artifact in companions(model) {
+        remove_installed_at(&models_dir()?.join(artifact.local_name()))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn remove_installed_at(path: &Path) -> Result<()> {
@@ -750,6 +819,13 @@ pub fn download_with_stage_progress(
     } else {
         download_artifact(artifact, &model.name, canceled, downloaded_bytes, stage)?
     };
+    let mut offset = artifact.bytes;
+    for companion in companions(model) {
+        with_offset(downloaded_bytes, offset, |bytes| {
+            download_artifact(companion, &model.name, canceled, bytes, stage)
+        })?;
+        offset += companion.bytes;
+    }
     // In the background, so an installed model activates at once even
     // offline. Until the detector lands, dictation and meetings keep their
     // level-only silence handling.
@@ -1376,7 +1452,9 @@ mod tests {
         // .cargo/config.toml). Another quantization needs its type added
         // there, or Vulkan aborts.
         for model in MODELS {
-            if let ModelRuntime::Gguf(artifact) = &model.runtime {
+            if let ModelRuntime::Gguf(artifact) = &model.runtime
+                && artifact.architecture != "nara_sar"
+            {
                 assert!(
                     artifact.filename.ends_with("-Q8_0.gguf")
                         || artifact.filename == "ggml-model-q5_0.bin",
@@ -1428,6 +1506,24 @@ mod tests {
     /// Every GGUF Hex downloads must carry its notice with the exact
     /// repository and pinned revision, so a catalog addition cannot ship
     /// undisclosed weights.
+    #[test]
+    fn a_models_files_add_up_to_one_downloads_progress() {
+        let total = AtomicU64::new(0);
+        let returned = with_offset(&total, 100, |own| {
+            own.store(7, Ordering::Relaxed);
+            "done"
+        });
+        assert_eq!(returned, "done");
+        assert_eq!(total.load(Ordering::Relaxed), 107);
+        let nara = definition(TranscriptionModelId::NaraSar);
+        assert_eq!(
+            nara.download_bytes(),
+            Some(365_906_429 + 83_704_940 + 185_781)
+        );
+        assert_eq!(nara.size_label(), "449 MB");
+        assert_eq!(nara.default_language(), "my");
+    }
+
     #[test]
     fn third_party_notices_name_every_downloadable_artifact() {
         let notices = std::fs::read_to_string(

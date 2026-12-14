@@ -43,6 +43,7 @@ impl Feature {
             Self::DoubleTapModifiers => "Double-tap Option, Command, or Globe",
             Self::BenchmarkDetails => "Model test details",
             Self::ParakeetUltra => "Parakeet Ultra",
+            Self::NaraSar => "Nara SAR",
             Self::StandaloneSpecialKeys => "Special keys alone",
             Self::HistoryStats => "Dictation stats",
             Self::HistoryStatsStrip => "Stats on History",
@@ -228,6 +229,9 @@ impl Feature {
             }
             Self::BenchmarkDetails => {
                 "Show each speech model's error rate, language, and how it was tested, in the model list"
+            }
+            Self::NaraSar => {
+                "Offer Nara SAR, Nara's Burmese and English speech model, in the speech model list; it runs on this Mac's CPU"
             }
             Self::ParakeetUltra => {
                 "Offer Parakeet Ultra, a tuned Parakeet v3 from Moondream, in the speech model list"
