@@ -1257,6 +1257,19 @@ impl Parakeet {
         diagnostics: bool,
         selection: Option<&TranscriptionSelection>,
     ) -> Result<Self> {
+        if crate::transcription::nara::is_model_file(model_path) {
+            let weights_bytes = std::fs::metadata(model_path).map_or(0, |meta| meta.len() as usize);
+            let nara = crate::transcription::nara::NaraSar::load(model_path)?;
+            tracing::info!(backend = "onnxruntime-cpu", "loaded Nara SAR");
+            return Ok(Self {
+                session: OfflineGgufSession::nara(nara),
+                options: RunOptions::default(),
+                name: "onnxruntime-cpu-nara-sar".to_owned(),
+                selection: selection.cloned(),
+                max_audio_samples: None,
+                _weights: MODEL_WEIGHTS.track(weights_bytes),
+            });
+        }
         if diagnostics {
             TRANSCRIBE_LOGGING.call_once(transcribe_cpp::init_logging);
         } else {

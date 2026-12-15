@@ -427,6 +427,10 @@ pub fn adopted_catalog(model: &ModelDefinition) -> Option<PathBuf> {
 /// already adopted, else an exact match the last scan found that the person
 /// hasn't forgotten.
 pub fn catalog_candidate(model: &ModelDefinition) -> Option<PathBuf> {
+    // Nara SAR reads its LM and config beside its weights in Hex's folder.
+    if model.id == crate::transcription::models::TranscriptionModelId::NaraSar {
+        return None;
+    }
     adopted_catalog(model).or_else(|| {
         last()
             .into_iter()

@@ -347,6 +347,10 @@ pub(super) const SCENES: &[Scene] = &[
         *ui = portal_fixture();
         picker::parakeet_ultra_fixture(ui);
     }),
+    ("picker-nara-sar", |ui| {
+        *ui = portal_fixture();
+        picker::nara_sar_fixture(ui);
+    }),
     // Every model, with the full list's Add model file….
     ("picker-custom-models", |ui| {
         *ui = portal_fixture();

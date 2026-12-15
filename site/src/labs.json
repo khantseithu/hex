@@ -388,6 +388,17 @@
       "title": "Parakeet Ultra"
     },
     {
+      "added": "2026-12-14",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "nara-sar",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Offer Nara SAR, Nara's Burmese and English speech model, in the speech model list; it runs on this Mac's CPU",
+      "title": "Nara SAR"
+    },
+    {
       "added": "2026-11-01",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",

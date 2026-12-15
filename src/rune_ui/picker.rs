@@ -943,6 +943,18 @@ pub(super) fn parakeet_ultra_fixture(ui: &mut Ui) {
         super::model_details::DetailsState::open_with_table(TranscriptionModelId::ParakeetUltra);
 }
 
+/// The picker with Labs › Nara SAR on and Burmese saved, every model shown.
+pub(super) fn nara_sar_fixture(ui: &mut Ui) {
+    ui.settings.labs.nara_sar = true;
+    crate::labs::apply(&ui.settings.labs);
+    ui.settings.transcription = TranscriptionSelection {
+        model: TranscriptionModelId::NaraSar,
+        language: "my".into(),
+    };
+    ui.open_modal(Modal::Picker);
+    ui.picker.view = View::All;
+}
+
 /// The picker open with English and Parakeet saved; `downloading` shows a
 /// model mid-download.
 pub(super) fn fixture(ui: &mut Ui, downloading: Option<TranscriptionModelId>) {

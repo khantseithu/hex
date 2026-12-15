@@ -2508,6 +2508,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "opuscule",
+ "ort",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",

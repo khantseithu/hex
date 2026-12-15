@@ -164,6 +164,8 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Not benchmarked", ["Bez testów porównawczych", "未做基准测试", "ベンチマークなし", "Nicht getestet", "Sin pruebas comparativas", "Без тестів"]),
     ("{} languages", ["Języki: {}", "{} 种语言", "{} 言語", "{} Sprachen", "{} idiomas", "Мов: {}"]),
     ("Unknown", ["Nieznana", "未知", "不明", "Unbekannt", "Desconocida", "Невідомо"]),
+    ("Burmese and English, even mixed. Powered by Nara SAR", ["Birmański i angielski, także mieszane. Napędzane przez Nara SAR", "缅甸语和英语，也能混说。由 Nara SAR 提供支持", "ビルマ語と英語、混ざっていても。Powered by Nara SAR", "Birmanisch und Englisch, auch gemischt. Basiert auf Nara SAR", "Birmano e inglés, incluso mezclados. Con tecnología de Nara SAR", "Бірманська та англійська, навіть упереміш. На основі Nara SAR"]),
+    ("Nara SAR", ["Nara SAR", "Nara SAR", "Nara SAR", "Nara SAR", "Nara SAR", "Nara SAR"]),
     ("Parakeet Ultra", ["Parakeet Ultra", "Parakeet Ultra", "Parakeet Ultra", "Parakeet Ultra", "Parakeet Ultra", "Parakeet Ultra"]),
     ("On while it is the dictation model. Choose another model to turn it off.", ["Włączone, dopóki jest modelem dyktowania. Wybierz inny model, aby je wyłączyć.", "它是听写模型时保持开启。请选择其他模型后再关闭。", "音声入力モデルである間はオンのままです。オフにするには別のモデルを選んでください。", "Bleibt an, solange es das Diktiermodell ist. Wähle ein anderes Modell, um es auszuschalten.", "Sigue activo mientras sea el modelo de dictado. Elige otro modelo para desactivarlo.", "Увімкнено, поки це модель диктування. Виберіть іншу модель, щоб вимкнути."]),
     ("Special keys alone", ["Klawisze specjalne bez modyfikatora", "单独使用特殊键", "特殊キーを単独で使う", "Sondertasten allein", "Teclas especiales solas", "Спеціальні клавіші окремо"]),

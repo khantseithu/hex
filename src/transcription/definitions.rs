@@ -14,8 +14,8 @@ use super::artifacts::{
     COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT, COHERE_LANGUAGES,
     FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT,
     GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT,
-    NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES,
-    NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
+    NARA_SAR_ARTIFACT, NARA_SAR_COMPANIONS, NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT,
+    NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
     PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
     PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT,
     UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
@@ -175,6 +175,9 @@ impl ModelDefinition {
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
             }
             (ModelRuntime::Gguf(_), TranscriptionModelId::ParakeetUltra) => parakeet_ultra,
+            (ModelRuntime::Gguf(_), TranscriptionModelId::NaraSar) => {
+                cfg!(target_os = "macos") && crate::labs::nara_sar()
+            }
             (ModelRuntime::Gguf(_), _) => true,
         }
     }
@@ -239,6 +242,10 @@ impl ModelDefinition {
     /// The language a switch to this model falls back to when it does not
     /// support the selected one: English when it can, else its first.
     pub fn default_language(&self) -> &'static str {
+        // Nara SAR is a Burmese model that also hears English.
+        if self.id == TranscriptionModelId::NaraSar {
+            return "my";
+        }
         if self.supports_language("en") {
             "en"
         } else {
@@ -296,12 +303,21 @@ impl ModelDefinition {
     }
 
     pub fn size_label(&self) -> String {
-        match &self.runtime {
-            ModelRuntime::AppleSpeech => "Managed".into(),
-            ModelRuntime::Gguf(artifact) if artifact.bytes >= 1_000_000_000 => {
-                format!("{:.1} GB", artifact.bytes as f64 / 1_000_000_000.0)
+        match self.download_bytes() {
+            None => "Managed".into(),
+            Some(bytes) if bytes >= 1_000_000_000 => {
+                format!("{:.1} GB", bytes as f64 / 1_000_000_000.0)
             }
-            ModelRuntime::Gguf(artifact) => format!("{} MB", artifact.bytes / 1_000_000),
+            Some(bytes) => format!("{} MB", bytes / 1_000_000),
+        }
+    }
+
+    /// The files this model reads beside its weights: Nara SAR's character LM
+    /// and decoder config.
+    pub fn companions(&self) -> &'static [GgufArtifact] {
+        match self.id {
+            TranscriptionModelId::NaraSar => NARA_SAR_COMPANIONS,
+            _ => &[],
         }
     }
 
@@ -373,7 +389,14 @@ impl ModelDefinition {
 
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
-            ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
+            ModelRuntime::Gguf(artifact) => Some(
+                artifact.bytes
+                    + self
+                        .companions()
+                        .iter()
+                        .map(|companion| companion.bytes)
+                        .sum::<u64>(),
+            ),
             ModelRuntime::AppleSpeech => None,
         }
     }
@@ -594,6 +617,21 @@ pub const MODELS: &[ModelDefinition] = &[
         languages: languages(&["en"]),
         accepts_language_hint: false,
         supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::NaraSar,
+        name: text("Nara SAR"),
+        // ONNX Runtime on an M4's CPU: 19 s of FLEURS Burmese in about 2 s.
+        realtime: "~8x",
+        // Nara publishes no held-out benchmark.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&NARA_SAR_ARTIFACT),
+        languages: languages(&["my", "en"]),
+        // One bilingual model takes Burmese, English, and both mixed; it has
+        // no language input, so it is offered under Auto too.
+        accepts_language_hint: false,
+        supports_language_detection: true,
     },
     ModelDefinition {
         id: TranscriptionModelId::ParakeetUltra,
