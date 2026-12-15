@@ -347,7 +347,6 @@ pub(super) const SCENES: &[Scene] = &[
         *ui = portal_fixture();
         picker::parakeet_ultra_fixture(ui);
     }),
-    // Labs › Nara SAR with Burmese saved: Nara SAR listed for Burmese.
     ("picker-nara-sar", |ui| {
         *ui = portal_fixture();
         picker::nara_sar_fixture(ui);
